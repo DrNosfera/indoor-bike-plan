@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Plano Bike</title>
+
+<style>
+body {
+    font-family: -apple-system;
+    background:#111;
+    color:#fff;
+    text-align:center;
+    margin:0;
+}
+
+header {
+    padding:15px;
+    background:#000;
+}
+
+.grid {
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:10px;
+    padding:10px;
+}
+
+.card {
+    background:#1f1f1f;
+    padding:20px;
+    border-radius:10px;
+}
+
+.hidden { display:none; }
+
+.phase {
+    font-size:28px;
+    margin:20px 0;
+    padding:10px;
+    border-radius:10px;
+}
+
+.leve { background:#22c55e; }
+.moderado { background:#eab308; }
+.intenso { background:#ef4444; }
+
+button {
+    padding:12px 20px;
+    margin:5px;
+    border-radius:8px;
+}
+</style>
+</head>
+
+<body>
+
+<header id="lastWorkout">Último treino: Nenhum</header>
+
+<div id="menu" class="grid">
+<div class="card" onclick="startWorkout(0)">Dia 1 - Moderado</div>
+<div class="card" onclick="startWorkout(1)">Dia 2 - Intervalado</div>
+<div class="card" onclick="startWorkout(2)">Dia 3 - Leve</div>
+<div class="card" onclick="startWorkout(3)">Dia 4 - Progressivo</div>
+<div class="card" onclick="startWorkout(4)">Dia 5 - Força</div>
+</div>
+
+<div id="workout" class="hidden">
+<div id="phaseText" class="phase">Preparado</div>
+<div>Total: <span id="totalTime">00:00</span></div>
+<div>Fase: <span id="phaseTime">00:00</span></div>
+
+<button onclick="start()">Start</button>
+<button onclick="pause()">Pause</button>
+<button onclick="stop()">Stop</button>
+<br><br>
+<button onclick="goBack()">Voltar</button>
+</div>
+
+<script>
+
+var workouts = [
+[
+{text:"Ritmo leve", time:300},
+{text:"Ritmo moderado", time:1200},
+{text:"Ritmo leve", time:300}
+],
+(function(){
+var arr=[{text:"Ritmo leve", time:300}];
+for(var i=0;i<10;i++){
+arr.push({text:"Intenso",time:30});
+arr.push({text:"Leve",time:60});
+}
+arr.push({text:"Ritmo leve", time:300});
+return arr;
+})(),
+[
+{text:"Ritmo leve", time:1800}
+],
+[
+{text:"Ritmo leve", time:600},
+{text:"Moderado", time:600},
+{text:"Moderado/alto", time:600}
+],
+(function(){
+var arr=[{text:"Ritmo leve", time:300}];
+for(var i=0;i<6;i++){
+arr.push({text:"Pesado",time:60});
+arr.push({text:"Leve",time:60});
+}
+arr.push({text:"Ritmo leve", time:300});
+return arr;
+})()
+];
+
+var names = ["Dia 1","Dia 2","Dia 3","Dia 4","Dia 5"];
+
+var currentWorkout=[];
+var phaseIndex=0;
+var phaseTime=0;
+var totalTime=0;
+var interval=null;
+var running=false;
+
+// 🔊 beep mais fiável
+var audioCtx = null;
+function beep(){
+    try{
+        if(!audioCtx){
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        var osc = audioCtx.createOscillator();
+        osc.type = "sine";
+        osc.frequency.value = 800;
+        osc.connect(audioCtx.destination);
+        osc.start();
+        setTimeout(()=>osc.stop(),100);
+    }catch(e){}
+}
+
+// 📳 vibração
+function vibrate(){
+    if(navigator.vibrate){
+        navigator.vibrate(50);
+    }
+}
+
+// 🎨 cor
+function setColor(text){
+    var el = document.getElementById("phaseText");
+    el.className = "phase";
+
+    if(text.toLowerCase().includes("leve")) el.classList.add("leve");
+    else if(text.toLowerCase().includes("moderado")) el.classList.add("moderado");
+    else el.classList.add("intenso");
+}
+
+function startWorkout(index){
+currentWorkout = workouts[index];
+document.getElementById("menu").classList.add("hidden");
+document.getElementById("workout").classList.remove("hidden");
+document.getElementById("lastWorkout").innerText = "Último treino: "+names[index];
+reset();
+}
+
+function goBack(){
+stop();
+document.getElementById("menu").classList.remove("hidden");
+document.getElementById("workout").classList.add("hidden");
+}
+
+function formatTime(sec){
+var m=("0"+Math.floor(sec/60)).slice(-2);
+var s=("0"+(sec%60)).slice(-2);
+return m+":"+s;
+}
+
+// 🔥 CONTAGEM 5s
+function countdownStart(callback){
+    var count = 5;
+    var el = document.getElementById("phaseText");
+
+    var cd = setInterval(function(){
+        el.innerText = "Começa em " + count;
+        beep();
+        vibrate();
+
+        count--;
+
+        if(count < 0){
+            clearInterval(cd);
+            callback();
+        }
+    },1000);
+}
+
+function update(){
+phaseTime++;
+totalTime++;
+
+if(phaseTime >= currentWorkout[phaseIndex].time){
+phaseIndex++;
+phaseTime=0;
+
+if(phaseIndex>=currentWorkout.length){
+stop();
+alert("Treino concluído!");
+return;
+}
+
+beep();
+vibrate();
+}
+
+var text=currentWorkout[phaseIndex].text;
+document.getElementById("phaseText").innerText=text;
+setColor(text);
+
+document.getElementById("phaseTime").innerText=formatTime(phaseTime);
+document.getElementById("totalTime").innerText=formatTime(totalTime);
+}
+
+function start(){
+if(running) return;
+
+countdownStart(function(){
+    running=true;
+    interval=setInterval(update,1000);
+});
+}
+
+function pause(){
+running=false;
+clearInterval(interval);
+}
+
+function stop(){
+running=false;
+clearInterval(interval);
+reset();
+}
+
+function reset(){
+phaseIndex=0;
+phaseTime=0;
+totalTime=0;
+
+var text=currentWorkout[0]?currentWorkout[0].text:"Preparado";
+document.getElementById("phaseText").innerText=text;
+setColor(text);
+
+document.getElementById("phaseTime").innerText="00:00";
+document.getElementById("totalTime").innerText="00:00";
+}
+
+</script>
+
+</body>
+</html>
